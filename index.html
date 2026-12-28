@@ -18,7 +18,7 @@
   th, td { text-align: left; padding: .7rem .9rem; border-bottom: 1px solid #e8ecf0; white-space: nowrap; }
   .Healthy { color: #17633a; }
   .Expiring { color: #8a5300; }
-  .Expired, .Not, #message { color: #9b1c1c; }
+  .Expired, #message { color: #9b1c1c; }
 </style>
 </head>
 <body>
@@ -51,7 +51,7 @@ function draw() {
     }
     return row;
   }));
-  document.querySelector('.counts').replaceChildren(...['Healthy', 'Expiring soon', 'Expired', 'Not trusted'].map(status => {
+  document.querySelector('.counts').replaceChildren(...['Healthy', 'Expiring soon', 'Expired'].map(status => {
     const box = document.createElement('div');
     const number = document.createElement('b');
     number.textContent = [...sites.values()].filter(s => s.status === status).length;

@@ -72,7 +72,7 @@ def check(url):
     if left <= 0:
         status = "Expired"
     elif not trusted:
-        status = "Not trusted"
+        return {"error": f"{host} has a certificate that browsers will reject."}
     elif left <= 30:
         status = "Expiring soon"
     else:

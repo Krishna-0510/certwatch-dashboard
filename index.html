@@ -71,7 +71,7 @@ document.querySelector('form').onsubmit = async event => {
       body: JSON.stringify({ url: document.querySelector('#url').value })
     });
     const data = await response.json();
-    message.textContent = data.error || data.warning || '';
+    message.textContent = data.error || '';
     if (!data.error) { sites.set(data.website, data); draw(); }
   } catch {
     message.textContent = 'Could not reach the app. Check that app.py is still running.';

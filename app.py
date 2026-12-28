@@ -1,5 +1,7 @@
 """SSL certificate dashboard. Run: python app.py, then open http://127.0.0.1:8000"""
+import ipaddress
 import json
+import os
 import socket
 import ssl
 from datetime import datetime, timezone
@@ -9,11 +11,26 @@ from urllib.parse import urlparse
 
 from cryptography import x509
 
-HOSTS = ("127.0.0.1:8000", "localhost:8000")
+PORT = int(os.environ.get("PORT", 8000))
+PUBLIC_HOST = os.environ.get("RENDER_EXTERNAL_HOSTNAME")  # set by Render
+HOSTS = (PUBLIC_HOST,) if PUBLIC_HOST else (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+
+
+class Blocked(Exception):
+    pass
+
+
+def resolve(host, port):
+    """Return one IP for host, refusing private and internal addresses."""
+    found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    ips = [item[4][0] for item in sorted(found, key=lambda i: i[0] != socket.AF_INET)]
+    if PUBLIC_HOST and not all(ipaddress.ip_address(ip).is_global for ip in ips):
+        raise Blocked
+    return ips[0]
 
 
 def fetch(host, port, context):
-    with socket.create_connection((host, port), timeout=10) as sock:
+    with socket.create_connection((resolve(host, port), port), timeout=10) as sock:
         with context.wrap_socket(sock, server_hostname=host) as tls:
             return tls.getpeercert(binary_form=True)
 
@@ -40,6 +57,8 @@ def check(url):
             context.verify_mode = ssl.CERT_NONE
             der = fetch(host, port, context)
         cert = x509.load_der_x509_certificate(der)
+    except Blocked:
+        return {"error": "Only public websites can be checked."}
     except socket.gaierror:
         return {"error": f"Could not find {host}. Check the spelling."}
     except TimeoutError:
@@ -94,5 +113,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print("Open http://127.0.0.1:8000")
-    ThreadingHTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
+    address = "0.0.0.0" if PUBLIC_HOST else "127.0.0.1"
+    print(f"Listening on {address}:{PORT}")
+    ThreadingHTTPServer((address, PORT), Handler).serve_forever()

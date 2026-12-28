@@ -71,8 +71,6 @@ def check(url):
     issuer = cert.issuer.get_attributes_for_oid(x509.NameOID.ORGANIZATION_NAME)
     if left <= 0:
         status = "Expired"
-    elif not trusted:
-        return {"error": f"{host} has a certificate that browsers will reject."}
     elif left <= 30:
         status = "Expiring soon"
     else:
@@ -85,6 +83,7 @@ def check(url):
         "expires": end.strftime("%d %b %Y"),
         "duration": f"{round((end - start).total_seconds() / 86400)} days",
         "left": "Expired" if left <= 0 else f"{int(left)} days",
+        "warning": "" if trusted or left <= 0 else f"Could not verify the certificate chain for {host}.",
     }
 
 

@@ -129,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send(json.dumps(data).encode(), "application/json")
 
     def authorised(self):
-        if not (PUBLIC_HOST and PASSWORD):
+        if True:  # login turned off
             return True
         expected = "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode()
         if hmac.compare_digest(self.headers.get("Authorization", "").encode(), expected.encode()):

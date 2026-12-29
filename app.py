@@ -1,4 +1,6 @@
 """SSL certificate dashboard. Run: python app.py, then open http://127.0.0.1:8000"""
+import base64
+import hmac
 import ipaddress
 import json
 import os
@@ -20,6 +22,9 @@ PORT = int(os.environ.get("PORT", 8000))
 PUBLIC_HOST = os.environ.get("RENDER_EXTERNAL_HOSTNAME")  # set by Render
 HOSTS = (PUBLIC_HOST,) if PUBLIC_HOST else (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
 
+
+PASSWORD = os.environ.get("APP_PASSWORD", "")
+FULL = not PUBLIC_HOST or bool(PASSWORD)  # all features on
 
 SITES = Path(__file__).with_name("sites.json")
 LOCK = threading.Lock()
@@ -123,11 +128,24 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, data):
         self.send(json.dumps(data).encode(), "application/json")
 
+    def authorised(self):
+        if not (PUBLIC_HOST and PASSWORD):
+            return True
+        expected = "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode()
+        if hmac.compare_digest(self.headers.get("Authorization", "").encode(), expected.encode()):
+            return True
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="CertWatch"')
+        self.end_headers()
+        return False
+
     def do_GET(self):
+        if not self.authorised():
+            return
         if self.headers.get("Host") not in HOSTS or self.path not in ("/", "/sites"):
             return self.send_error(404)
         if self.path == "/sites":  # saving and mail work only on your own computer
-            if PUBLIC_HOST:
+            if not FULL:
                 return self.reply({"sites": {}, "local": False})
             return self.reply({"sites": load_sites(), "local": True})
         self.send(Path(__file__).with_name("index.html").read_bytes(), "text/html")
@@ -147,13 +165,15 @@ class Handler(BaseHTTPRequestHandler):
         self.reply({"added": len(sites), "problems": problems})
 
     def do_POST(self):
+        if not self.authorised():
+            return
         if self.path == "/import":
             # Local only. This content type cannot be sent by other websites without permission.
-            if (PUBLIC_HOST or self.headers.get("Host") not in HOSTS
+            if (not FULL or self.headers.get("Host") not in HOSTS
                     or self.headers.get("Content-Type") != "application/octet-stream"):
                 return self.send_error(404)
             return self.import_excel()
-        allowed = ("/check",) if PUBLIC_HOST else ("/check", "/remove", "/test-mail")
+        allowed = ("/check",) if not FULL else ("/check", "/remove", "/test-mail")
         if (self.headers.get("Host") not in HOSTS or self.path not in allowed
                 or self.headers.get("Content-Type") != "application/json"):
             return self.send_error(404)
@@ -183,14 +203,14 @@ class Handler(BaseHTTPRequestHandler):
         if owner and not re.fullmatch(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+", owner):
             return self.reply({"error": "Enter one valid owner email address."})
         result = check(url)
-        if not PUBLIC_HOST and "error" not in result:
+        if FULL and "error" not in result:
             save_site(result["website"], owner)
             result["owner"] = load_sites()[result["website"]]
         self.reply(result)
 
 
 if __name__ == "__main__":
-    if not PUBLIC_HOST:
+    if FULL:
         mailer.load_env()
         threading.Thread(target=mailer.run, args=(load_sites, check), daemon=True).start()
     address = "0.0.0.0" if PUBLIC_HOST else "127.0.0.1"

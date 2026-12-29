@@ -24,7 +24,7 @@ HOSTS = (PUBLIC_HOST,) if PUBLIC_HOST else (f"127.0.0.1:{PORT}", f"localhost:{PO
 
 
 PASSWORD = os.environ.get("APP_PASSWORD", "")
-FULL = not PUBLIC_HOST or bool(PASSWORD)  # all features on
+FULL = True  # all features on
 
 SITES = Path(__file__).with_name("sites.json")
 LOCK = threading.Lock()

@@ -3,3 +3,6 @@ sites.json
 last_sent.txt
 __pycache__/
 .venv/
+
+.env
+*.env
